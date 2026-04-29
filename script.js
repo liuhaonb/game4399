@@ -165,18 +165,67 @@ const gameData = [
 ];
 
 /**
- * 分类数据
+ * 分类数据（不含数量，数量将动态计算）
  * 用于分类页面展示
  */
 const categoryData = {
-    action: { name: "动作游戏", icon: "⚔️", count: 128 },
-    puzzle: { name: "益智游戏", icon: "🧩", count: 89 },
-    sports: { name: "体育游戏", icon: "⚽", count: 56 },
-    girl: { name: "女生游戏", icon: "👗", count: 78 },
-    adventure: { name: "冒险游戏", icon: "🗺️", count: 67 },
-    shooting: { name: "射击游戏", icon: "🎯", count: 94 },
-    strategy: { name: "策略游戏", icon: "♟️", count: 45 }
+    action: { name: "动作游戏", icon: "⚔️" },
+    puzzle: { name: "益智游戏", icon: "🧩" },
+    sports: { name: "体育游戏", icon: "⚽" },
+    girl: { name: "女生游戏", icon: "👗" },
+    adventure: { name: "冒险游戏", icon: "🗺️" },
+    shooting: { name: "射击游戏", icon: "🎯" },
+    strategy: { name: "策略游戏", icon: "♟️" }
 };
+
+/**
+ * 动态计算每个分类的游戏数量
+ * @returns {Object} 包含数量的分类数据
+ */
+function getCategoryDataWithCounts() {
+    // 统计每个分类的游戏数量
+    const categoryCounts = {};
+    
+    gameData.forEach(game => {
+        const category = game.category;
+        categoryCounts[category] = (categoryCounts[category] || 0) + 1;
+    });
+    
+    // 合并到 categoryData 中
+    const result = {};
+    Object.keys(categoryData).forEach(key => {
+        result[key] = {
+            ...categoryData[key],
+            count: categoryCounts[key] || 0
+        };
+    });
+    
+    return result;
+}
+
+/**
+ * 获取排序后的分类列表（优先显示有游戏的分类）
+ * @returns {Array} 分类数组
+ */
+function getSortedCategories() {
+    const categoryDataWithCounts = getCategoryDataWithCounts();
+    
+    // 转换为数组并排序：有游戏的分类优先，然后按名称排序
+    return Object.entries(categoryDataWithCounts)
+        .map(([key, value]) => ({
+            key,
+            ...value
+        }))
+        .sort((a, b) => {
+            // 有游戏的分类优先
+            if (a.count > 0 && b.count === 0) return -1;
+            if (a.count === 0 && b.count > 0) return 1;
+            // 数量多的优先
+            if (a.count !== b.count) return b.count - a.count;
+            // 数量相同按名称排序
+            return a.name.localeCompare(b.name, 'zh');
+        });
+}
 
 /* ========================================
    游戏工具函数
@@ -403,8 +452,8 @@ function initHomePage() {
     const newGames = getNewGames();
     renderGameList(newGames, "newGamesGrid");
     
-    // 绑定分类导航点击事件
-    bindCategoryNavigation();
+    // 动态渲染分类导航（包含真实数量）
+    renderCategoryNavigation("mainCategoryGrid");
 }
 
 /**
@@ -422,8 +471,8 @@ function initCategoryPage() {
     const games = getGamesByCategory(category);
     renderGameList(games, "categoryGamesGrid");
     
-    // 绑定分类导航点击事件
-    bindCategoryNavigation();
+    // 动态渲染分类导航（包含真实数量）
+    renderCategoryNavigation("categoryPageCategoryGrid");
 }
 
 /**
@@ -583,10 +632,46 @@ function showGameError(message) {
 }
 
 /**
- * 绑定分类导航点击事件
+ * 渲染分类导航（动态生成，包含真实数量）
+ * @param {string} containerId - 容器ID
  */
-function bindCategoryNavigation() {
-    const categoryItems = document.querySelectorAll(".category-item");
+function renderCategoryNavigation(containerId) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    
+    const sortedCategories = getSortedCategories();
+    
+    // 只显示有游戏的分类，或者显示所有但标记空分类
+    const categoriesToShow = sortedCategories.filter(cat => cat.count > 0);
+    
+    // 如果没有游戏，显示所有分类
+    const categories = categoriesToShow.length > 0 ? categoriesToShow : sortedCategories;
+    
+    // 生成HTML
+    const html = categories.map(category => `
+        <div class="category-item" data-category="${category.key}">
+            <div class="category-icon">${category.icon}</div>
+            <div class="category-name">${category.name}</div>
+            <div class="category-count">${category.count}款</div>
+        </div>
+    `).join("");
+    
+    container.innerHTML = html;
+    
+    // 绑定点击事件
+    bindCategoryNavigationEvents(container);
+}
+
+/**
+ * 绑定分类导航点击事件
+ * @param {HTMLElement} container - 容器元素
+ */
+function bindCategoryNavigationEvents(container) {
+    if (!container) {
+        container = document;
+    }
+    
+    const categoryItems = container.querySelectorAll(".category-item");
     
     categoryItems.forEach(item => {
         item.addEventListener("click", () => {
@@ -596,6 +681,13 @@ function bindCategoryNavigation() {
             }
         });
     });
+}
+
+/**
+ * 绑定分类导航点击事件（旧函数，保持兼容）
+ */
+function bindCategoryNavigation() {
+    bindCategoryNavigationEvents();
 }
 
 /**
